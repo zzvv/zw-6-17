@@ -70,7 +70,7 @@ def list_orders(status: str = None, db: Session = Depends(get_db), _=Depends(req
         "worker_id": o.worker_id,
         "rating": o.rating,
         "review": o.review,
-        "review_images": [{"id": img.id, "image_url": img.image_url, "sort_order": img.sort_order} for img in sorted(o.review_images, key=lambda x: x.sort_order)]
+        "review_images": [{"id": img.id, "image_url": img.image_url, "sort_order": img.sort_order} for img in sorted(o.review_images or [], key=lambda x: (x.sort_order or 0, x.id or 0))]
     } for o in orders]
 
 @router.post("/orders/{oid}/assign", response_model=dict)

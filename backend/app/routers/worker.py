@@ -27,38 +27,47 @@ def update_profile(data: dict, db: Session = Depends(get_db), current_user: User
     db.refresh(profile)
     return profile
 
+def _sort_images(imgs):
+    return sorted(imgs, key=lambda x: (x.sort_order or 0, x.id or 0))
+
 @router.get("/orders", response_model=List[OrderOut])
 def worker_orders(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    return db.query(Order).options(joinedload(Order.review_images)).filter(Order.worker_id == current_user.id).order_by(Order.created_at.desc()).all()
+    orders = db.query(Order).options(joinedload(Order.review_images)).filter(Order.worker_id == current_user.id).order_by(Order.created_at.desc()).all()
+    for o in orders:
+        o.review_images = _sort_images(o.review_images or [])
+    return orders
 
 @router.post("/orders/{order_id}/accept", response_model=OrderOut)
 def accept_order(order_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_role("worker"))):
-    order = db.query(Order).filter(Order.id == order_id, Order.worker_id == current_user.id, Order.status == "assigned").first()
+    order = db.query(Order).options(joinedload(Order.review_images)).filter(Order.id == order_id, Order.worker_id == current_user.id, Order.status == "assigned").first()
     if not order:
         raise HTTPException(status_code=400, detail="Order not available")
     order.status = "accepted"
     db.commit()
     db.refresh(order)
+    order.review_images = _sort_images(order.review_images or [])
     return order
 
 @router.post("/orders/{order_id}/start", response_model=OrderOut)
 def start_service(order_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_role("worker"))):
-    order = db.query(Order).filter(Order.id == order_id, Order.worker_id == current_user.id, Order.status == "accepted").first()
+    order = db.query(Order).options(joinedload(Order.review_images)).filter(Order.id == order_id, Order.worker_id == current_user.id, Order.status == "accepted").first()
     if not order:
         raise HTTPException(status_code=400, detail="Order not available")
     order.status = "in_service"
     db.commit()
     db.refresh(order)
+    order.review_images = _sort_images(order.review_images or [])
     return order
 
 @router.post("/orders/{order_id}/complete", response_model=OrderOut)
 def complete_service(order_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_role("worker"))):
-    order = db.query(Order).filter(Order.id == order_id, Order.worker_id == current_user.id, Order.status == "in_service").first()
+    order = db.query(Order).options(joinedload(Order.review_images)).filter(Order.id == order_id, Order.worker_id == current_user.id, Order.status == "in_service").first()
     if not order:
         raise HTTPException(status_code=400, detail="Order not available")
     order.status = "completed"
     db.commit()
     db.refresh(order)
+    order.review_images = _sort_images(order.review_images or [])
     return order
 
 @router.get("/schedules", response_model=List[ScheduleOut])

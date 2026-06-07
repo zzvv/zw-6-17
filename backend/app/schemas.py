@@ -1,3 +1,4 @@
+from __future__ import annotations
 from pydantic import BaseModel, Field
 from typing import List, Optional
 from datetime import datetime
@@ -82,6 +83,13 @@ class OrderCreate(BaseModel):
     service_date: datetime
     remark: Optional[str] = None
 
+class ReviewImageOut(BaseModel):
+    id: int
+    image_url: str
+    sort_order: int
+    class Config:
+        from_attributes = True
+
 class OrderOut(BaseModel):
     id: int
     order_no: str
@@ -100,16 +108,9 @@ class OrderOut(BaseModel):
     status: str
     rating: Optional[int] = None
     review: Optional[str] = None
-    review_images: Optional[List[ReviewImageOut]] = []
+    review_images: List[ReviewImageOut] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
-    class Config:
-        from_attributes = True
-
-class ReviewImageOut(BaseModel):
-    id: int
-    image_url: str
-    sort_order: int
     class Config:
         from_attributes = True
 
