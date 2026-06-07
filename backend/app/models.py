@@ -73,6 +73,7 @@ class Order(Base):
     review = Column(Text)
     created_at = Column(DateTime, default=datetime.now)
     updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+    review_images = relationship("OrderReviewImage", back_populates="order", cascade="all, delete-orphan")
 
 class WorkerSchedule(Base):
     __tablename__ = "worker_schedules"
@@ -83,3 +84,12 @@ class WorkerSchedule(Base):
     end_time = Column(String(10), nullable=False)
     is_available = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.now)
+
+class OrderReviewImage(Base):
+    __tablename__ = "order_review_images"
+    id = Column(Integer, primary_key=True, index=True)
+    order_id = Column(Integer, ForeignKey("orders.id"), nullable=False)
+    image_url = Column(String(255), nullable=False)
+    sort_order = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.now)
+    order = relationship("Order", back_populates="review_images")

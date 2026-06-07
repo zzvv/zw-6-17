@@ -100,8 +100,16 @@ class OrderOut(BaseModel):
     status: str
     rating: Optional[int] = None
     review: Optional[str] = None
+    review_images: Optional[List[ReviewImageOut]] = []
     created_at: datetime
     updated_at: datetime
+    class Config:
+        from_attributes = True
+
+class ReviewImageOut(BaseModel):
+    id: int
+    image_url: str
+    sort_order: int
     class Config:
         from_attributes = True
 

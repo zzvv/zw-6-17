@@ -12,6 +12,26 @@
       <el-table-column prop="service_date" label="服务时间" width="160" />
       <el-table-column prop="customer_id" label="客户ID" width="80" />
       <el-table-column prop="worker_id" label="工人ID" width="80" />
+      <el-table-column label="评价" width="260">
+        <template #default="{ row }">
+          <div v-if="row.rating">
+            <el-rate :model-value="row.rating" disabled size="small" />
+            <div v-if="row.review" style="font-size: 12px; color: #666; margin-top: 4px;">{{ row.review }}</div>
+            <div class="thumb-list" v-if="row.review_images && row.review_images.length">
+              <el-image
+                v-for="(img, idx) in row.review_images.slice(0, 3)"
+                :key="img.id"
+                :src="buildImgUrl(img.image_url)"
+                :preview-src-list="previewList(row)"
+                :initial-index="idx"
+                fit="cover"
+                class="thumb"
+              />
+            </div>
+          </div>
+          <span v-else style="color: #999; font-size: 12px;">暂无评价</span>
+        </template>
+      </el-table-column>
       <el-table-column label="操作" width="160">
         <template #default="{ row }">
           <el-button v-if="row.status === 'pending'" size="small" type="primary" @click="openAssign(row)">分配</el-button>
@@ -36,11 +56,22 @@ import { ref, onMounted } from 'vue'
 import request from '../../api/request'
 import { ElMessage } from 'element-plus'
 
+const API_BASE = 'http://localhost:8000'
 const orders = ref([])
 const workers = ref([])
 const dialogVisible = ref(false)
 const currentOrder = ref(null)
 const workerId = ref(null)
+
+function buildImgUrl(url) {
+  if (!url) return ''
+  if (url.startsWith('http')) return url
+  return API_BASE + url
+}
+
+function previewList(row) {
+  return (row.review_images || []).map(img => buildImgUrl(img.image_url))
+}
 
 onMounted(async () => {
   orders.value = await request.get('/admin/orders')
@@ -69,3 +100,18 @@ async function submitAssign() {
   orders.value = await request.get('/admin/orders')
 }
 </script>
+
+<style scoped>
+.thumb-list {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 4px;
+  cursor: pointer;
+  border: 1px solid #eee;
+}
+</style>

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from typing import List
 from app.core.database import get_db
 from app.dependencies import get_current_user, require_role
@@ -29,7 +29,7 @@ def update_profile(data: dict, db: Session = Depends(get_db), current_user: User
 
 @router.get("/orders", response_model=List[OrderOut])
 def worker_orders(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    return db.query(Order).filter(Order.worker_id == current_user.id).order_by(Order.created_at.desc()).all()
+    return db.query(Order).options(joinedload(Order.review_images)).filter(Order.worker_id == current_user.id).order_by(Order.created_at.desc()).all()
 
 @router.post("/orders/{order_id}/accept", response_model=OrderOut)
 def accept_order(order_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_role("worker"))):

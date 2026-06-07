@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 from datetime import datetime, timedelta
 from typing import List
@@ -55,11 +55,23 @@ def reject_worker(wid: int, db: Session = Depends(get_db), _=Depends(require_rol
 
 @router.get("/orders", response_model=List[dict])
 def list_orders(status: str = None, db: Session = Depends(get_db), _=Depends(require_role("admin"))):
-    q = db.query(Order)
+    q = db.query(Order).options(joinedload(Order.review_images))
     if status:
         q = q.filter(Order.status == status)
     orders = q.order_by(Order.created_at.desc()).all()
-    return [{"id": o.id, "order_no": o.order_no, "status": o.status, "address": o.address, "service_date": o.service_date, "created_at": o.created_at, "customer_id": o.customer_id, "worker_id": o.worker_id} for o in orders]
+    return [{
+        "id": o.id,
+        "order_no": o.order_no,
+        "status": o.status,
+        "address": o.address,
+        "service_date": o.service_date,
+        "created_at": o.created_at,
+        "customer_id": o.customer_id,
+        "worker_id": o.worker_id,
+        "rating": o.rating,
+        "review": o.review,
+        "review_images": [{"id": img.id, "image_url": img.image_url, "sort_order": img.sort_order} for img in sorted(o.review_images, key=lambda x: x.sort_order)]
+    } for o in orders]
 
 @router.post("/orders/{oid}/assign", response_model=dict)
 def assign_order(oid: int, worker_id: int, db: Session = Depends(get_db), _=Depends(require_role("admin"))):

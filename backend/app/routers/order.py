@@ -1,17 +1,26 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from sqlalchemy.orm import Session, joinedload
 from datetime import datetime
-from typing import List
+from typing import List, Optional
 from app.core.database import get_db
 from app.dependencies import get_current_user, require_role
-from app.models import Order, Service, User, WorkerProfile
-from app.schemas import OrderCreate, OrderOut, ReviewInput
+from app.models import Order, Service, User, WorkerProfile, OrderReviewImage
+from app.schemas import OrderCreate, OrderOut
 import random
+import os
+import uuid
 
 router = APIRouter(prefix="/orders", tags=["Orders"])
 
+UPLOAD_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'uploads')
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+ALLOWED_EXTENSIONS = {'jpg', 'jpeg', 'png', 'gif', 'webp'}
+
 def generate_order_no():
     return "HK" + datetime.now().strftime("%Y%m%d%H%M%S") + str(random.randint(100, 999))
+
+def allowed_file(filename: str) -> bool:
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 @router.post("", response_model=OrderOut)
 def create_order(data: OrderCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
@@ -38,7 +47,7 @@ def create_order(data: OrderCreate, db: Session = Depends(get_db), current_user:
 
 @router.get("/my", response_model=List[OrderOut])
 def my_orders(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    q = db.query(Order)
+    q = db.query(Order).options(joinedload(Order.review_images))
     if current_user.role == "customer":
         q = q.filter(Order.customer_id == current_user.id)
     elif current_user.role == "worker":
@@ -47,18 +56,49 @@ def my_orders(db: Session = Depends(get_db), current_user: User = Depends(get_cu
 
 @router.get("/{order_id}", response_model=OrderOut)
 def get_order(order_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    order = db.query(Order).filter(Order.id == order_id).first()
+    order = db.query(Order).options(joinedload(Order.review_images)).filter(Order.id == order_id).first()
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
     return order
 
 @router.post("/{order_id}/review", response_model=OrderOut)
-def review_order(order_id: int, data: ReviewInput, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    order = db.query(Order).filter(Order.id == order_id, Order.customer_id == current_user.id).first()
+async def review_order(
+    order_id: int,
+    rating: int = Form(..., ge=1, le=5),
+    review: Optional[str] = Form(None),
+    images: List[UploadFile] = File(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    order = db.query(Order).options(joinedload(Order.review_images)).filter(Order.id == order_id, Order.customer_id == current_user.id).first()
     if not order or order.status != "completed":
         raise HTTPException(status_code=400, detail="Can only review completed orders")
-    order.rating = data.rating
-    order.review = data.review
+    if order.rating is not None:
+        raise HTTPException(status_code=400, detail="Order already reviewed")
+
+    if images and len(images) > 3:
+        raise HTTPException(status_code=400, detail="Maximum 3 images allowed")
+
+    order.rating = rating
+    order.review = review
+
+    if images:
+        for idx, img in enumerate(images):
+            if not allowed_file(img.filename or ''):
+                raise HTTPException(status_code=400, detail=f"Invalid image type: {img.filename}")
+            ext = (img.filename or '').rsplit('.', 1)[1].lower()
+            unique_name = f"{uuid.uuid4().hex}.{ext}"
+            file_path = os.path.join(UPLOAD_DIR, unique_name)
+            content = await img.read()
+            with open(file_path, "wb") as f:
+                f.write(content)
+            db_img = OrderReviewImage(
+                order_id=order.id,
+                image_url=f"/uploads/{unique_name}",
+                sort_order=idx
+            )
+            db.add(db_img)
+
     db.commit()
     if order.worker_id:
         profile = db.query(WorkerProfile).filter(WorkerProfile.user_id == order.worker_id).first()
